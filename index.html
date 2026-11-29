@@ -1,0 +1,501 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, user-scalable=no">
+<title>MapTap Venezuela — Juego diario de geografía</title>
+<style>
+  :root {
+    --cyan: #9ff3f9;
+    --cyan-dim: #57c8d4;
+    --ink: #062a2e;
+    --bg: #04060f;
+    --land: #16323a;
+    --land-line: #2f6b74;
+    --accent: #ffd23f;
+    --bad: #ff5d5d;
+    --good: #6dff9c;
+  }
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  html, body { height: 100%; overflow: hidden; }
+  body {
+    background: var(--bg);
+    color: var(--cyan);
+    font-family: "Helvetica Neue", Arial, sans-serif;
+    touch-action: none;
+    -webkit-user-select: none; user-select: none;
+  }
+  /* starfield */
+  #stars { position: fixed; inset: 0; z-index: 0; }
+
+  #map-wrap { position: fixed; inset: 0; z-index: 1; }
+  #map { width: 100%; height: 100%; display: block; cursor: crosshair; }
+  .estado { fill: transparent; stroke: rgba(159,243,249,.45); stroke-width: 1; vector-effect: non-scaling-stroke; }
+  #dim-outside { fill: rgba(2,6,16,.62); pointer-events: none; }
+
+  /* top bar */
+  #topbar {
+    position: fixed; top: 10px; left: 50%; transform: translateX(-50%);
+    z-index: 10; display: flex; align-items: center; gap: 0;
+    background: var(--cyan); color: var(--ink); border-radius: 6px;
+    box-shadow: 0 0 18px rgba(120, 240, 250, .35);
+    font-weight: 700; font-size: 14px; overflow: hidden;
+    width: min(440px, calc(100vw - 20px));
+  }
+  #topbar > div { padding: 8px 12px; white-space: nowrap; }
+  #menu-btn { cursor: pointer; }
+  #title { flex: 1; text-align: center; letter-spacing: .3px; }
+  #datebox { font-weight: 600; opacity: .85; }
+
+  /* score */
+  #scorebox {
+    position: fixed; top: 56px; left: 10px; z-index: 10;
+    border: 2px solid var(--cyan); border-radius: 6px; background: rgba(4,10,18,.8);
+    padding: 4px 10px 2px; text-align: center;
+    box-shadow: 0 0 14px rgba(120,240,250,.25);
+  }
+  #scorebox .lbl { font-size: 11px; letter-spacing: 2px; }
+  #scorebox .val { font-size: 30px; font-weight: 800; color: #fff; font-variant-numeric: tabular-nums; line-height: 1; }
+
+  /* clue banner */
+  #clue {
+    position: fixed; top: 56px; left: 50%; transform: translateX(-50%);
+    z-index: 10; width: min(400px, calc(100vw - 120px));
+    background: rgba(4,14,20,.88); border: 1px solid var(--cyan-dim); border-radius: 6px;
+    overflow: hidden; box-shadow: 0 0 14px rgba(120,240,250,.2);
+  }
+  #clue .head { background: var(--cyan); color: var(--ink); text-align: center; font-weight: 700; font-size: 12px; padding: 3px; letter-spacing: 1px; }
+  #clue .body { padding: 8px 12px; text-align: center; font-size: 14px; }
+  #clue .place { font-size: 19px; font-weight: 800; color: #fff; margin-top: 2px; }
+  #clue .hint { font-size: 12px; color: var(--cyan-dim); margin-top: 3px; }
+  #clue .round-dots { margin-top: 6px; font-size: 11px; letter-spacing: 3px; }
+
+  /* buttons */
+  .btn {
+    display: inline-block; background: var(--cyan); color: var(--ink);
+    border: none; border-radius: 6px; padding: 10px 22px;
+    font-size: 16px; font-weight: 800; cursor: pointer; letter-spacing: .5px;
+    box-shadow: 0 0 16px rgba(120,240,250,.4);
+  }
+  .btn.secondary { background: transparent; color: var(--cyan); border: 1.5px solid var(--cyan); box-shadow: none; }
+  .btn:active { transform: scale(.97); }
+
+  #confirm-bar {
+    position: fixed; bottom: 24px; left: 50%; transform: translateX(-50%);
+    z-index: 10; display: none; text-align: center;
+  }
+
+  /* result card */
+  #result {
+    position: fixed; bottom: 24px; left: 50%; transform: translateX(-50%);
+    z-index: 10; display: none; text-align: center;
+    background: rgba(4,14,20,.92); border: 1px solid var(--cyan-dim); border-radius: 8px;
+    padding: 12px 20px; width: min(360px, calc(100vw - 24px));
+    box-shadow: 0 0 20px rgba(120,240,250,.25);
+  }
+  #result .dist { font-size: 15px; }
+  #result .pts { font-size: 30px; font-weight: 800; color: var(--accent); margin: 4px 0 8px; }
+  #result .fact { font-size: 12.5px; color: var(--cyan-dim); margin-bottom: 6px; line-height: 1.4; }
+  #result .trivia { font-size: 12px; color: #cfe9b8; margin-bottom: 10px; line-height: 1.4; font-style: italic; }
+
+  /* modal (intro / end / menu) */
+  .modal-veil { position: fixed; inset: 0; z-index: 20; background: rgba(2,4,10,.72); display: none; align-items: center; justify-content: center; }
+  .modal {
+    background: rgba(5,16,24,.97); border: 1px solid var(--cyan-dim); border-radius: 10px;
+    width: min(400px, calc(100vw - 30px)); overflow: hidden;
+    box-shadow: 0 0 30px rgba(120,240,250,.3); text-align: center;
+  }
+  .modal .mhead { background: var(--cyan); color: var(--ink); font-weight: 800; padding: 8px; letter-spacing: 1px; }
+  .modal .mbody { padding: 18px 20px; font-size: 14.5px; line-height: 1.5; }
+  .modal h1 { font-size: 26px; color: #fff; margin-bottom: 4px; }
+  .modal .sub { color: var(--cyan-dim); font-size: 13px; margin-bottom: 14px; }
+  .modal .rows { text-align: left; margin: 10px 0 16px; font-size: 13.5px; }
+  .modal .rows div { display: flex; justify-content: space-between; padding: 4px 2px; border-bottom: 1px dashed rgba(87,200,212,.25); }
+  .modal .total { font-size: 34px; font-weight: 800; color: var(--accent); margin: 6px 0 12px; }
+  .modal .stack { display: flex; flex-direction: column; gap: 10px; align-items: center; }
+
+  /* svg markers */
+  .pin { pointer-events: none; }
+  .guess-ring { fill: none; stroke: var(--accent); vector-effect: non-scaling-stroke; }
+  .truth-ring { fill: none; stroke: var(--good); vector-effect: non-scaling-stroke; opacity: .9; }
+  .link-line { stroke: #fff; stroke-dasharray: 4 4; vector-effect: non-scaling-stroke; opacity: .8; }
+  @keyframes pulse { from { r: 4; opacity: 1; } to { r: 46; opacity: 0; } }
+  .pulse { animation: pulse 1.4s ease-out infinite; transform-box: fill-box; }
+
+  #toast {
+    position: fixed; bottom: 90px; left: 50%; transform: translateX(-50%);
+    background: var(--cyan); color: var(--ink); font-weight: 700; font-size: 13px;
+    padding: 8px 16px; border-radius: 20px; z-index: 30; display: none;
+  }
+  #zoom-hint { position: fixed; bottom: 8px; right: 12px; z-index: 5; font-size: 11px; color: rgba(87,200,212,.6); }
+</style>
+</head>
+<body>
+<canvas id="stars"></canvas>
+
+<div id="map-wrap">
+  <svg id="map" xmlns="http://www.w3.org/2000/svg"></svg>
+</div>
+
+<div id="topbar">
+  <div id="menu-btn">☰</div>
+  <div id="title">MapTap Venezuela <span id="puzzle-no"></span></div>
+  <div id="datebox"></div>
+</div>
+
+<div id="scorebox"><div class="lbl">PUNTOS</div><div class="val" id="score">0000</div></div>
+
+<div id="clue">
+  <div class="head" id="clue-head">¿DÓNDE QUEDA?</div>
+  <div class="body">
+    <div>Toca donde crees que está…</div>
+    <div class="place" id="clue-place"></div>
+    <div class="hint" id="clue-hint"></div>
+    <div class="round-dots" id="round-dots"></div>
+  </div>
+</div>
+
+<div id="confirm-bar">
+  <button class="btn" id="confirm-btn">✔ Confirmar</button>
+</div>
+
+<div id="result">
+  <div class="dist" id="result-dist"></div>
+  <div class="pts" id="result-pts"></div>
+  <div class="fact" id="result-fact"></div>
+  <div class="trivia" id="result-trivia"></div>
+  <button class="btn" id="next-btn">Siguiente ▶</button>
+</div>
+
+<div class="modal-veil" id="intro-veil">
+  <div class="modal">
+    <div class="mhead">JUEGO DIARIO DE GEOGRAFÍA</div>
+    <div class="mbody">
+      <h1>🇻🇪 MapTap Venezuela</h1>
+      <div class="sub" id="intro-date"></div>
+      <p style="margin-bottom:14px">Te damos <b>5 lugares de Venezuela</b>. Toca el mapa donde creas que queda cada uno. Mientras más cerca, más puntos (máx. 1000 por ronda). Puedes arrastrar para mover el mapa y hacer zoom para afinar.</p>
+      <div class="stack">
+        <button class="btn" id="play-btn">▶ Jugar</button>
+        <button class="btn secondary" id="practice-btn">∞ Modo práctica</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<div class="modal-veil" id="end-veil">
+  <div class="modal">
+    <div class="mhead">RESULTADO FINAL</div>
+    <div class="mbody">
+      <h1 id="end-title">¡Chévere!</h1>
+      <div class="total" id="end-total"></div>
+      <div class="rows" id="end-rows"></div>
+      <div class="stack">
+        <button class="btn" id="share-btn">📋 Compartir resultado</button>
+        <button class="btn secondary" id="end-practice-btn">∞ Seguir en modo práctica</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<div id="toast"></div>
+<div id="zoom-hint">arrastra para mover · rueda/pellizco para zoom</div>
+
+<script src="venezuela-map.js"></script>
+<script src="places.js"></script>
+<script>
+'use strict';
+// ---------- helpers ----------
+const $ = id => document.getElementById(id);
+const NS = 'http://www.w3.org/2000/svg';
+const proj = (lon, lat) => [(lon - VE_PROJ.LON0) * VE_PROJ.KX, (VE_PROJ.LAT1 - lat) * VE_PROJ.SCALE];
+const unproj = (x, y) => [x / VE_PROJ.KX + VE_PROJ.LON0, VE_PROJ.LAT1 - y / VE_PROJ.SCALE];
+function haversine(lat1, lon1, lat2, lon2) {
+  const R = 6371, r = Math.PI / 180;
+  const a = Math.sin((lat2 - lat1) * r / 2) ** 2 +
+    Math.cos(lat1 * r) * Math.cos(lat2 * r) * Math.sin((lon2 - lon1) * r / 2) ** 2;
+  return 2 * R * Math.asin(Math.sqrt(a));
+}
+const scoreFor = km => km <= 5 ? 1000 : Math.max(0, Math.round(1000 * Math.exp(-(km - 5) / 90)));
+const emojiFor = pts => pts >= 900 ? '🔥' : pts >= 700 ? '😄' : pts >= 400 ? '☺️' : pts >= 150 ? '😕' : '😩';
+// ---------- starfield ----------
+(function stars() {
+  const c = $('stars'), ctx = c.getContext('2d');
+  function draw() {
+    c.width = innerWidth; c.height = innerHeight;
+    ctx.fillStyle = '#04060f'; ctx.fillRect(0, 0, c.width, c.height);
+    for (let i = 0; i < 140; i++) {
+      ctx.fillStyle = `rgba(180,230,255,${Math.random() * .7 + .1})`;
+      ctx.fillRect(Math.random() * c.width, Math.random() * c.height, Math.random() < .1 ? 2 : 1, 1);
+    }
+  }
+  draw(); addEventListener('resize', draw);
+})();
+
+// ---------- map render ----------
+const svg = $('map');
+const gMap = document.createElementNS(NS, 'g');
+svg.appendChild(gMap);
+
+// Blue Marble satellite layer (NASA GIBS), same equirectangular frame as the
+// state paths: earth.jpg covers lon -74.5..-58.5, lat 0..13.4
+{
+  const [ix, iy] = proj(-74.5, 13.4);
+  const [ix2, iy2] = proj(-58.5, 0);
+  const img = document.createElementNS(NS, 'image');
+  img.setAttribute('href', 'earth.jpg');
+  img.setAttribute('x', ix); img.setAttribute('y', iy);
+  img.setAttribute('width', ix2 - ix); img.setAttribute('height', iy2 - iy);
+  img.setAttribute('preserveAspectRatio', 'none');
+  gMap.appendChild(img);
+
+  // dim everything outside Venezuela so the territory pops
+  const defs = document.createElementNS(NS, 'defs');
+  defs.innerHTML = `<mask id="ve-mask"><rect x="${ix}" y="${iy}" width="${ix2 - ix}" height="${iy2 - iy}" fill="white"></rect>` +
+    VE_STATES.map(s => `<path d="${s.path}" fill="black"></path>`).join('') + `</mask>`;
+  svg.insertBefore(defs, gMap);
+  const dim = document.createElementNS(NS, 'rect');
+  dim.setAttribute('id', 'dim-outside');
+  dim.setAttribute('x', ix); dim.setAttribute('y', iy);
+  dim.setAttribute('width', ix2 - ix); dim.setAttribute('height', iy2 - iy);
+  dim.setAttribute('mask', 'url(#ve-mask)');
+  gMap.appendChild(dim);
+}
+
+for (const s of VE_STATES) {
+  const p = document.createElementNS(NS, 'path');
+  p.setAttribute('d', s.path);
+  p.setAttribute('class', 'estado');
+  p.dataset.name = s.name;
+  gMap.appendChild(p);
+}
+const gPins = document.createElementNS(NS, 'g');
+svg.appendChild(gPins);
+
+// ---------- viewBox pan/zoom ----------
+const B = VE_BOUNDS;
+const PAD = 60;
+const FULL = { x: B.minX - PAD, y: B.minY - PAD, w: B.maxX - B.minX + PAD * 2, h: B.maxY - B.minY + PAD * 2 };
+let vb = { ...FULL };
+function fitFull() {
+  // fit FULL box into viewport aspect
+  const ar = innerWidth / innerHeight, far = FULL.w / FULL.h;
+  vb = { ...FULL };
+  if (ar > far) { const w = FULL.h * ar; vb.x -= (w - FULL.w) / 2; vb.w = w; }
+  else { const h = FULL.w / ar; vb.y -= (h - FULL.h) / 2; vb.h = h; }
+  applyVB();
+}
+function applyVB() { svg.setAttribute('viewBox', `${vb.x} ${vb.y} ${vb.w} ${vb.h}`); }
+function clientToMap(cx, cy) {
+  const r = svg.getBoundingClientRect();
+  return [vb.x + (cx - r.left) / r.width * vb.w, vb.y + (cy - r.top) / r.height * vb.h];
+}
+function zoomAt(cx, cy, factor) {
+  const [mx, my] = clientToMap(cx, cy);
+  const nw = Math.min(Math.max(vb.w * factor, 40), FULL.w * 3);
+  const k = nw / vb.w;
+  vb = { x: mx - (mx - vb.x) * k, y: my - (my - vb.y) * k, w: nw, h: vb.h * k };
+  applyVB();
+}
+addEventListener('resize', fitFull);
+fitFull();
+
+svg.addEventListener('wheel', e => {
+  e.preventDefault();
+  zoomAt(e.clientX, e.clientY, Math.exp(e.deltaY * 0.0015));
+}, { passive: false });
+
+// pointer pan / pinch / tap
+const pointers = new Map();
+let moved = false, pinchDist = 0;
+svg.addEventListener('pointerdown', e => {
+  svg.setPointerCapture(e.pointerId);
+  pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+  moved = false;
+  if (pointers.size === 2) {
+    const [a, b] = [...pointers.values()];
+    pinchDist = Math.hypot(a.x - b.x, a.y - b.y);
+  }
+});
+svg.addEventListener('pointermove', e => {
+  const p = pointers.get(e.pointerId);
+  if (!p) return;
+  const dx = e.clientX - p.x, dy = e.clientY - p.y;
+  if (Math.abs(dx) + Math.abs(dy) > 3) moved = true;
+  if (pointers.size === 1) {
+    const r = svg.getBoundingClientRect();
+    vb.x -= dx / r.width * vb.w; vb.y -= dy / r.height * vb.h;
+    applyVB();
+  }
+  p.x = e.clientX; p.y = e.clientY;
+  if (pointers.size === 2) {
+    const [a, b] = [...pointers.values()];
+    const d = Math.hypot(a.x - b.x, a.y - b.y);
+    if (pinchDist > 0) zoomAt((a.x + b.x) / 2, (a.y + b.y) / 2, pinchDist / d);
+    pinchDist = d;
+  }
+});
+function endPointer(e) {
+  const wasTap = pointers.has(e.pointerId) && !moved && pointers.size === 1;
+  pointers.delete(e.pointerId);
+  if (wasTap) handleTap(e.clientX, e.clientY);
+}
+svg.addEventListener('pointerup', endPointer);
+svg.addEventListener('pointercancel', e => pointers.delete(e.pointerId));
+
+// ---------- game state ----------
+const ROUNDS = 5;
+const EPOCH = Date.UTC(2026, 6, 18); // #1 = 18 jul 2026
+const today = new Date();
+const puzzleNo = Math.floor((Date.UTC(today.getFullYear(), today.getMonth(), today.getDate()) - EPOCH) / 86400000) + 1;
+const dateStr = today.toLocaleDateString('es-VE', { day: 'numeric', month: 'short', year: 'numeric' });
+$('puzzle-no').textContent = '#' + puzzleNo;
+$('datebox').textContent = dateStr;
+$('intro-date').textContent = `Reto #${puzzleNo} · ${dateStr}`;
+
+let mode = 'daily';       // 'daily' | 'practice'
+let queue = [];           // places for this run
+let round = 0, total = 0, results = [];
+let phase = 'idle';       // idle | guessing | placed | revealed | done
+let guessXY = null, guessMarker = null;
+
+// Buttons that materialize under the pointer (confirm bar, result card) can
+// swallow the trailing click of the very tap that revealed them — arm them
+// only after a short delay.
+const armTimes = new WeakMap();
+function show(el) { el.style.display = 'block'; armTimes.set(el, performance.now()); }
+function armed(el) { return performance.now() - (armTimes.get(el) || 0) > 300; }
+
+function pickPlaces() {
+  const pool = [...PLACES];
+  const picked = [];
+  while (picked.length < ROUNDS && pool.length) {
+    const i = Math.floor(Math.random() * pool.length);
+    picked.push(pool.splice(i, 1)[0]);
+  }
+  return picked;
+}
+
+function startRun(m) {
+  mode = m;
+  queue = pickPlaces();
+  round = 0; total = 0; results = [];
+  $('score').textContent = '0000';
+  $('intro-veil').style.display = 'none';
+  $('end-veil').style.display = 'none';
+  nextRound();
+}
+
+function nextRound() {
+  gPins.innerHTML = '';
+  guessXY = null; guessMarker = null;
+  $('result').style.display = 'none';
+  $('confirm-bar').style.display = 'none';
+  if (round >= ROUNDS) return endRun();
+  phase = 'guessing';
+  const pl = queue[round];
+  $('clue-head').textContent = mode === 'daily' ? `RONDA ${round + 1} DE ${ROUNDS}` : 'MODO PRÁCTICA';
+  $('clue-place').textContent = pl.name;
+  $('clue-hint').textContent = pl.cat;
+  $('round-dots').textContent = Array.from({ length: ROUNDS }, (_, i) => i < round ? '●' : i === round ? '◉' : '○').join(' ');
+  $('clue').style.display = 'block';
+  fitFull();
+}
+
+function handleTap(cx, cy) {
+  if (phase !== 'guessing' && phase !== 'placed') return;
+  const [x, y] = clientToMap(cx, cy);
+  guessXY = [x, y];
+  if (!guessMarker) {
+    guessMarker = document.createElementNS(NS, 'g');
+    guessMarker.setAttribute('class', 'pin');
+    guessMarker.innerHTML =
+      `<circle class="guess-ring pulse" r="10" stroke-width="2"></circle>` +
+      `<circle r="4" fill="var(--accent)" stroke="#000" stroke-width="1" vector-effect="non-scaling-stroke"></circle>`;
+    gPins.appendChild(guessMarker);
+  }
+  guessMarker.setAttribute('transform', `translate(${x},${y})`);
+  phase = 'placed';
+  show($('confirm-bar'));
+}
+
+$('confirm-btn').addEventListener('click', () => {
+  if (phase !== 'placed' || !armed($('confirm-bar'))) return;
+  phase = 'revealed';
+  $('confirm-bar').style.display = 'none';
+  const pl = queue[round];
+  const [glon, glat] = unproj(...guessXY);
+  const km = haversine(glat, glon, pl.lat, pl.lon);
+  const pts = scoreFor(km);
+  total += pts;
+  results.push({ name: pl.name, km, pts });
+  $('score').textContent = String(total).padStart(4, '0');
+
+  // truth marker + line
+  const [tx, ty] = proj(pl.lon, pl.lat);
+  const g = document.createElementNS(NS, 'g');
+  g.setAttribute('class', 'pin');
+  g.innerHTML =
+    `<line class="link-line" x1="${guessXY[0]}" y1="${guessXY[1]}" x2="${tx}" y2="${ty}" stroke-width="1.5"></line>` +
+    `<g transform="translate(${tx},${ty})">` +
+    `<circle class="truth-ring pulse" r="10" stroke-width="2"></circle>` +
+    `<circle r="4" fill="var(--good)" stroke="#000" stroke-width="1" vector-effect="non-scaling-stroke"></circle>` +
+    `</g>`;
+  gPins.appendChild(g);
+
+  const kmTxt = km < 1 ? `${Math.round(km * 1000)} m` : `${km.toFixed(km < 20 ? 1 : 0)} km`;
+  const emoji = emojiFor(pts);
+  $('result-dist').textContent = `${emoji} Quedaste a ${kmTxt} de ${pl.name}`;
+  $('result-pts').textContent = `+${pts} pts`;
+  $('result-fact').textContent = pl.fact || '';
+  $('result-trivia').textContent = pl.trivia ? '🎲 ' + pl.trivia : '';
+  $('next-btn').textContent = round === ROUNDS - 1 ? 'Ver resultado ▶' : 'Siguiente ▶';
+  show($('result'));
+});
+
+$('next-btn').addEventListener('click', () => {
+  if (!armed($('result'))) return;
+  round++; nextRound();
+});
+
+function endRun() {
+  phase = 'done';
+  $('clue').style.display = 'none';
+  const titles = [[4500, '¡Épico, chamo! 🏆'], [3500, '¡Qué fino! 🤩'], [2500, '¡Chévere! 😎'], [1200, 'Nada mal 👍'], [0, 'A seguir practicando 🧭']];
+  $('end-title').textContent = titles.find(t => total >= t[0])[1];
+  $('end-total').textContent = `${total} / ${ROUNDS * 1000}`;
+  $('end-rows').innerHTML = results.map(r =>
+    `<div><span>${r.name}</span><span>${r.km < 1 ? Math.round(r.km * 1000) + ' m' : Math.round(r.km) + ' km'} · <b>${r.pts}</b></span></div>`).join('');
+  $('end-veil').style.display = 'flex';
+  armTimes.set($('end-veil'), performance.now());
+  if (mode === 'daily') localStorage.setItem('vemaptap-' + puzzleNo, JSON.stringify({ total, results }));
+}
+
+$('share-btn').addEventListener('click', () => {
+  const blocks = results.map(r => emojiFor(r.pts)).join('');
+  const txt = `🇻🇪 MapTap Venezuela #${puzzleNo}\n${blocks} ${total}/${ROUNDS * 1000} pts\n${location.href}`;
+  navigator.clipboard.writeText(txt).then(() => toast('¡Resultado copiado!'), () => toast(txt));
+});
+
+function toast(msg) {
+  const t = $('toast');
+  t.textContent = msg; t.style.display = 'block';
+  clearTimeout(t._h); t._h = setTimeout(() => t.style.display = 'none', 2200);
+}
+
+$('play-btn').addEventListener('click', () => startRun('daily'));
+$('practice-btn').addEventListener('click', () => startRun('practice'));
+$('end-practice-btn').addEventListener('click', () => { if (armed($('end-veil'))) startRun('practice'); });
+$('menu-btn').addEventListener('click', () => { $('intro-veil').style.display = 'flex'; });
+
+// boot
+$('clue').style.display = 'none';
+const saved = localStorage.getItem('vemaptap-' + puzzleNo);
+$('intro-veil').style.display = 'flex';
+if (saved) {
+  const s = JSON.parse(saved);
+  total = s.total; results = s.results; mode = 'daily';
+  $('score').textContent = String(total).padStart(4, '0');
+}
+</script>
+</body>
+</html>
