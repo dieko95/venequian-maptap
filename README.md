@@ -32,3 +32,9 @@ uv run python -m http.server 8642
 - El reto diario se sortea con un PRNG (mulberry32) sembrado con el número del reto, así todos ven los mismos 5 lugares.
 - Puntaje: `1000 · e^-((km-5)/90)` con piso en 0 y tope en 1000.
 - El resultado del día se guarda en `localStorage`.
+
+## Todo
+
+- [ ] Crear un modo de competición, donde hay que sincronizar que cada día aparezcan los mismos lugares.
+- [ ] Añadir instrucciones de deployment en Vercel.
+- [ ] Ampliar la lista de lugares y fun facts.
